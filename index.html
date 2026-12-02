@@ -170,7 +170,14 @@ nav .pastille.vu { display: block; }
 #replay { padding: 0; place-items: stretch; }
 #replay .boite { max-width: none; width: 100%; height: 100%; border-radius: 0; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px); }
 #replay canvas { flex: 1 1 auto; min-height: 0; width: 100%; margin: 8px 0 12px; touch-action: none; }
-#confirme { z-index: 40; } #rpT { font-size: 20px; } #rpP { font-size: 14px; line-height: 1.5; }
+#rpNiv { display: none; margin: 0 0 10px; } #rpNiv.vu { display: block; }
+#rpNiv .nv { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; padding: 6px 0; }
+#rpNiv .nv b { font: 700 13px Inter, sans-serif; } #rpNiv .nv.sl b { color: #f0565b; } #rpNiv .nv.tp b { color: #56d39b; }
+#rpNiv .nv output { font: 700 18px Inter, sans-serif; font-variant-numeric: tabular-nums; } #rpNiv .nv output.mod { color: #e9bd6a; }
+#rpNiv .bts { display: flex; gap: 6px; } #rpNiv .bts button { min-width: 46px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,240,215,.16); background: rgba(255,255,255,.06); color: #f1efe9; font: 700 17px Inter, sans-serif; touch-action: manipulation; }
+#rpNiv .bts button:active { background: rgba(233,189,106,.3); }
+#rpNiv .val { display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; } #rpNiv.mod .val { display: grid; }
+#confirme { z-index: 40; } body.ancien #live::after { content: " · reconnexion…"; } body.ancien main { opacity: .82; } #rpT { font-size: 20px; } #rpP { font-size: 14px; line-height: 1.5; }
 body.paysage header, body.paysage nav, body.paysage .vue[data-vue="scalp"] .carte:not(:first-child), body.paysage .vue[data-vue="scalp"] .mini, body.paysage .vue[data-vue="scalp"] .msg, body.paysage .vue[data-vue="scalp"] .pres { display: none; }
 body.paysage main { padding: calc(var(--haut) + 6px) calc(env(safe-area-inset-right) + 8px) 6px calc(env(safe-area-inset-left) + 8px); }
 body.paysage .vue[data-vue="scalp"] .carte:first-child { padding: 10px 12px; border-radius: 16px; } body.paysage #graph { height: calc(100dvh - 70px); }
@@ -257,7 +264,7 @@ body.paysage .vue[data-vue="scalp"] .carte:first-child { padding: 10px 12px; bor
 </nav>
 <div id="toast"></div>
 
-<div class="voile" id="replay"><div class="boite"><h3 id="rpT"></h3><p id="rpP" style="margin-bottom:8px"></p><canvas id="rpC"></canvas><button class="btn" id="rpBE" style="width:100%;margin-bottom:8px;display:none">SL au point mort</button><button class="btn" id="rpX" style="width:100%">Fermer</button></div></div>
+<div class="voile" id="replay"><div class="boite"><h3 id="rpT"></h3><p id="rpP" style="margin-bottom:8px"></p><canvas id="rpC"></canvas><div id="rpNiv"></div><button class="btn" id="rpBE" style="width:100%;margin-bottom:8px;display:none">SL au point mort</button><button class="btn" id="rpX" style="width:100%">Fermer</button></div></div>
 <div class="voile" id="confirme"><div class="boite"><h3 id="cfT"></h3><p id="cfP"></p><div class="bts"><button class="btn" id="cfNon">Annuler</button><button class="btn rouge" id="cfOui">Confirmer</button></div></div></div>
 
 <div class="voile" id="connexion"><form class="boite" id="fConn" autocomplete="on">
@@ -328,11 +335,20 @@ body.paysage .vue[data-vue="scalp"] .carte:first-child { padding: 10px 12px; bor
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => aller(b.dataset.v));
   document.querySelectorAll("[data-aller]").forEach(c => c.onclick = () => aller(c.dataset.aller));
   addEventListener("scroll", () => $("tete").classList.toggle("ombre", scrollY > 6), { passive: true });
-  // balayage horizontal pour changer d'onglet
-  let tx = null, ty = null;
-  document.querySelector("main").addEventListener("touchstart", e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
-  document.querySelector("main").addEventListener("touchend", e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) { const i = ORDRE.indexOf(vue) + (dx < 0 ? 1 : -1); if (i >= 0 && i < ORDRE.length) aller(ORDRE[i]); } }, { passive: true });
+  // balayage horizontal pour changer d'onglet : la page suit le doigt, puis glisse (ou revient si le geste est trop court)
+  { const M = document.querySelector("main"); let g = null; M.style.touchAction = "pan-y";
+    const sansGeste = t => t.closest("input, select, textarea, canvas, .inter, [data-noswipe], .defile, table");
+    M.addEventListener("touchstart", e => { g = e.touches.length === 1 && !sansGeste(e.target) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), axe: null, dx: 0 } : null; }, { passive: true });
+    M.addEventListener("touchmove", e => { if (!g) return; const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+      if (!g.axe) { if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return; g.axe = Math.abs(dx) > 1.4 * Math.abs(dy) ? "x" : "y"; if (g.axe === "x") M.style.transition = "none"; }
+      if (g.axe !== "x") return; e.preventDefault(); const i = ORDRE.indexOf(vue), bord = (dx > 0 && i === 0) || (dx < 0 && i === ORDRE.length - 1); g.dx = dx;
+      M.style.transform = "translateX(" + (bord ? dx * .18 : dx * .85) + "px)"; M.style.opacity = String(1 - Math.min(.45, Math.abs(dx) / 700)); }, { passive: false });
+    const fin = () => { if (!g) return; const q = g; g = null; if (q.axe !== "x") return; const i = ORDRE.indexOf(vue) + (q.dx < 0 ? 1 : -1), vite = Math.abs(q.dx) / Math.max(1, Date.now() - q.t) > .45;
+      const ok = (Math.abs(q.dx) > innerWidth * .22 || (vite && Math.abs(q.dx) > 30)) && i >= 0 && i < ORDRE.length;
+      M.style.transition = "transform .28s cubic-bezier(.2,.8,.2,1), opacity .28s"; 
+      if (ok) { M.style.transform = "translateX(" + (q.dx < 0 ? -innerWidth : innerWidth) * .5 + "px)"; M.style.opacity = "0"; setTimeout(() => { M.style.transition = "none"; M.style.transform = ""; M.style.opacity = ""; aller(ORDRE[i]); }, 150); }
+      else { M.style.transform = ""; M.style.opacity = ""; } };
+    M.addEventListener("touchend", fin, { passive: true }); M.addEventListener("touchcancel", fin, { passive: true }); }
 
   // compteur qui défile vers sa nouvelle valeur
   function compte(el, v, fmt) { if (v == null || !isFinite(v)) { el.textContent = "—"; return; } const de = el._v ?? v; el._v = v; const t0 = performance.now(), d = 700; cancelAnimationFrame(el._r);
@@ -456,29 +472,32 @@ body.paysage .vue[data-vue="scalp"] .carte:first-child { padding: 10px 12px; bor
     $("connexion").classList.add("vu"); $("live").className = "live off";
   }
   async function presence() { try { const r = await sb.rpc("mobile_vu"); if (!r.error && !r.data) { try { localStorage.removeItem("jordanProprio"); } catch (x) {} ecranLier("Cet iPhone n'est plus lié (déconnecté depuis le PC)."); } } catch (x) {} }
+  // dernier état connu affiché tout de suite (le temps que le PC réponde, 2 à 4 s)
+  function etatEnCache() { try { const c = JSON.parse(localStorage.getItem("jordanEtat") || "null"); if (c && c.e && Date.now() - c.ts < 7 * 864e5) { document.body.classList.add("ancien"); $("connexion").classList.remove("vu"); peindre(c.e); return true; } } catch (x) {} return false; }
   async function demarrerCloud() {
+    if (!/lien=/.test(location.hash)) etatEnCache();
     sb = supabase.createClient(CLOUD.url, CLOUD.cle, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "jordan-mobile" } });
     let { data } = await sb.auth.getSession();
     if (!data.session) { const r = await sb.auth.signInAnonymously(); if (r.error) return ecranLier("Connexion au serveur impossible : " + esc(r.error.message)); }
     const m = location.hash.match(/lien=([\w-]{20,64})/);
     const mc = location.hash.match(/cle=([0-9a-f]{48})/), ls = (k, v) => { try { v === undefined ? 0 : v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return localStorage.getItem(k); } catch (x) { return null; } };
     if (m) { history.replaceState(null, "", location.pathname); const r = await sb.rpc("mobile_lier", { p_jeton: m[1] }); if (r.error || !r.data) return ecranLier("Ce lien est expiré ou déjà utilisé. Refais-en un depuis le PC (valable 15 min, une seule fois)."); ls("jordanProprio", r.data); ls("jordanCle", null); }
-    else if (mc) {   // icône de l'écran d'accueil : elle garde sa clé et se relie seule, même sans le PC
+    else if (mc && !(ls("jordanProprio") && ls("jordanCle") === mc[1])) {   // icône de l'écran d'accueil, première fois : elle se relie seule avec sa clé
       const r = await sb.rpc("mobile_lier_cle", { p_cle: mc[1] });
       if (r.error || !r.data) { ls("jordanProprio", null); ls("jordanCle", null); return ecranLier("Cette icône n'est plus valable (iPhone délié depuis le PC). Refais un lien depuis le PC, puis remets l'icône sur l'écran d'accueil."); }
       ls("jordanProprio", r.data); ls("jordanCle", mc[1]);
     }
     proprio = ls("jordanProprio");
-    const v = await sb.rpc("mobile_vu"); if (!v.error && v.data) proprio = v.data;
-    if (!proprio) return ecranLier();
-    let cle = ls("jordanCle");   // l'adresse porte la clé : « Sur l'écran d'accueil » l'emporte avec elle
-    if (!cle) { const r = await sb.rpc("mobile_creer_cle"); if (!r.error && r.data) cle = ls("jordanCle", r.data); }
-    if (cle && !mc) { history.replaceState(null, "", location.pathname + "#cle=" + cle); if (!navigator.standalone) setTimeout(() => toast("Partager → Sur l'écran d'accueil"), 1500); }
+    const suite = async () => { let cle = ls("jordanCle");   // l'adresse porte la clé : « Sur l'écran d'accueil » l'emporte avec elle
+      if (!cle) { const r = await sb.rpc("mobile_creer_cle"); if (!r.error && r.data) cle = ls("jordanCle", r.data); }
+      if (cle && !mc) { history.replaceState(null, "", location.pathname + "#cle=" + cle); if (!navigator.standalone) setTimeout(() => toast("Partager → Sur l'écran d'accueil"), 1500); } };
+    if (proprio) { sb.rpc("mobile_vu").then(v => { if (!v.error && !v.data) { ls("jordanProprio", null); location.reload(); } }, () => {}); suite().catch(() => {}); }   // déjà lié : on n'attend pas le serveur
+    else { const v = await sb.rpc("mobile_vu"); if (!v.error && v.data) proprio = ls("jordanProprio", v.data); if (!proprio) return ecranLier(); await suite(); }
     $("connexion").classList.remove("vu");
     const jt = async () => { const { data } = await sb.auth.getSession(); return data.session && data.session.access_token; };
     await sb.realtime.setAuth(await jt());   // jeton explicite : sinon le canal privé refuse la lecture
     canal = sb.channel("jordan:" + proprio, { config: { private: true } })
-      .on("broadcast", { event: "etat" }, ({ payload }) => { dernierEtat = payload; dernierOk = Date.now(); $("hors").classList.remove("vu"); if (!document.hidden) peindre(payload); })
+      .on("broadcast", { event: "etat" }, ({ payload }) => { dernierEtat = payload; dernierOk = Date.now(); $("hors").classList.remove("vu"); document.body.classList.remove("ancien"); try { localStorage.setItem("jordanEtat", JSON.stringify({ ts: Date.now(), e: payload })); } catch (x) {} if (!document.hidden) peindre(payload); })
       .on("broadcast", { event: "rep" }, ({ payload }) => { const a = attente[payload.id]; if (a) { delete attente[payload.id]; payload.ok ? a.ok(payload.data || { ok: true }) : a.ko(new Error(payload.erreur || "refusé")); } else { reponsesTot[payload.id] = payload; setTimeout(() => delete reponsesTot[payload.id], 30000); } })
       .subscribe(async st => { if (st === "SUBSCRIBED") cmd("etat").catch(() => {}); else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT") { await sb.realtime.setAuth(await jt()); setTimeout(() => canal && canal.subscribe(), 3000); } });
     setInterval(presence, 15000);
@@ -518,7 +537,7 @@ body.paysage .vue[data-vue="scalp"] .carte:first-child { padding: 10px 12px; bor
   let rpId = null, rpMinut = null;
   async function ouvrirReplay(id) {
     const tr = (E && E.journal || []).find(x => x.id === id), ec = !tr && (E && E.en_cours || []).find(x => x.id === id); if (!tr && !ec) return;
-    const x = tr || ec; rpId = id; clearInterval(rpMinut); rpR = null; rpVue = null; rpPan = null; doigts.clear(); const cv0 = $("rpC"); cv0.getContext("2d").clearRect(0, 0, cv0.width, cv0.height);
+    const x = tr || ec; rpId = id; clearInterval(rpMinut); rpR = null; rpVue = null; rpPan = null; doigts.clear(); if (rpEdit && rpEdit.id !== id) rpEdit = null; $("rpNiv").className = ""; const cv0 = $("rpC"); cv0.getContext("2d").clearRect(0, 0, cv0.width, cv0.height);
     $("rpT").innerHTML = esc(x.paire) + ' <span class="tag ' + x.sens + '">' + x.sens + "</span>" + (ec ? ' <span class="tag">en cours</span>' : "");
     $("rpP").innerHTML = tr ? '<span class="' + sg(tr.r) + '">' + rr(tr.r) + " · " + usd(tr.usd) + "</span> · " + esc(tr.strat || "") + " · " + jh(tr.ts) : esc(ec.strat || ec.tf || "");
     $("replay").classList.add("vu"); const c = $("rpC"); c.style.display = "";
@@ -529,7 +548,7 @@ body.paysage .vue[data-vue="scalp"] .carte:first-child { padding: 10px 12px; bor
           else $("rpP").innerHTML += '<br><span class="f">Pas de graphique enregistré pour ce trade.</span>'; return; }
         c.style.display = "";
         if (R.live) $("rpP").innerHTML = esc(R.strat || "") + " · " + esc(R.tf) + " en direct<br>Prix <b>" + R.dernier + "</b>" + (R.r_latent != null ? ' · <span class="' + sg(R.r_latent) + '">' + rr(R.r_latent) + "</span>" : "") + (R.latent != null ? ' · <span class="' + sg(R.latent) + '">' + usd(R.latent) + "</span>" : "") + (R.sl_init && R.sl_init !== R.sl ? "<br>Stop suiveur à " + R.sl : "");
-        rpR = R; requestAnimationFrame(peindreRp); } catch (x) { toast(x.message); } };
+        rpR = R; panneauNiv(); requestAnimationFrame(peindreRp); } catch (x) { toast(x.message); } };
     await charger(); if (ec) rpMinut = setInterval(() => { if (!$("replay").classList.contains("vu") || rpId !== id) return clearInterval(rpMinut); if (!document.hidden) charger(); }, 5000);
   }
   $("rpX").onclick = () => { $("replay").classList.remove("vu"); rpId = null; clearInterval(rpMinut); }; $("replay").onclick = e => { if (e.target === $("replay")) $("replay").classList.remove("vu"); };
@@ -608,8 +627,20 @@ body.paysage .vue[data-vue="scalp"] .carte:first-child { padding: 10px 12px; bor
   }
 
   let rpR = null, rpSouris = null, rpVue = null, rpPan = null; const doigts = new Map();
+  // SL / TP au pouce : − et + sous le graphique, l'aperçu bouge sur le graphique, puis « Valider »
+  let rpEdit = null;
+  function panneauNiv() { const Z = $("rpNiv"), R = rpR; if (!R || !R.live || R.sl == null) { Z.className = ""; Z.innerHTML = ""; rpEdit = null; return; }
+    const d = R.decimales ?? 5, r1 = Math.abs(R.entree - (R.sl_init || R.sl)) || Math.abs(R.entree) * .001, petit = +(Math.max(Math.pow(10, -d), r1 / 20)).toFixed(d), fx = v => (+v).toFixed(d);
+    if (!rpEdit || rpEdit.id !== rpId) rpEdit = { id: rpId, sl: null, tp: null };
+    const ligne = (k, nom) => R[k] == null ? "" : `<div class="nv ${k}"><b>${nom}</b><output class="${rpEdit[k] != null ? "mod" : ""}">${fx(rpEdit[k] ?? R[k])}</output><div class="bts">${[[-5, "−−"], [-1, "−"], [1, "+"], [5, "++"]].map(([n, t]) => `<button data-nv="${k}" data-n="${n}">${t}</button>`).join("")}</div></div>`;
+    Z.innerHTML = ligne("tp", "TP") + ligne("sl", "SL") + '<div class="val"><button class="btn" id="rpNon">Annuler</button><button class="btn or" id="rpOui">Valider</button></div>';
+    Z.className = "vu" + (rpEdit.sl != null || rpEdit.tp != null ? " mod" : "");
+    Z.querySelectorAll("[data-nv]").forEach(b => b.onclick = () => { const k = b.dataset.nv; clearInterval(rpMinut); rpEdit[k] = +((rpEdit[k] ?? R[k]) + (+b.dataset.n) * petit).toFixed(d); panneauNiv(); peindreRp(); });
+    if ($("rpNon")) $("rpNon").onclick = () => { rpEdit = null; if (rpId) ouvrirReplay(rpId); };
+    if ($("rpOui")) $("rpOui").onclick = () => { const id = rpId, env = {}; if (rpEdit.sl != null) env.sl = rpEdit.sl; if (rpEdit.tp != null) env.tp = rpEdit.tp;
+      confirmer("Envoyer à TradingView ?", [env.sl != null ? "SL " + fx(R.sl) + " → " + fx(env.sl) : "", env.tp != null ? "TP " + fx(R.tp) + " → " + fx(env.tp) : ""].filter(Boolean).join(" · "), async () => { await api("/api/action", Object.assign({ quoi: "niveaux", id }, env)); toast("C'est fait"); rpEdit = null; if (rpId === id) ouvrirReplay(id); }); }; }
   const vueM = R => { if (!rpVue || !R || !R.bars) return null; const N0 = R.bars.length, n = Math.max(12, Math.min(N0, rpVue.n)), b = rpVue.fin == null ? N0 : Math.max(n, Math.min(N0, rpVue.fin)); return { a: b - n, b }; };
-  const peindreRp = () => rpR && grapheTrade($("rpC"), Object.assign({}, rpR, { _vue: vueM(rpR) }), rpSouris);
+  const peindreRp = () => rpR && grapheTrade($("rpC"), Object.assign({}, rpR, rpEdit && rpEdit.id === rpId && !rpR._drag ? Object.fromEntries(["sl", "tp"].filter(k => rpEdit[k] != null).map(k => [k, rpEdit[k]])) : {}, { _vue: vueM(rpR) }), rpSouris);
   addEventListener("resize", peindreRp);
   // le doigt sur une ligne SL ou TP (position ouverte) la fait glisser ; au lâcher, confirmation puis envoi à TradingView
   let rpDrag = null, rpBase = null; const rpPos = e => { const r = $("rpC").getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
