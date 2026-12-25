@@ -301,7 +301,7 @@ body.paysage header, body.paysage nav, body.paysage .quatre, body.paysage .regl,
 
   // relais cloud : lien à usage unique (#lien=…) → iPhone lié à ce PC ; état poussé en direct sur un canal privé
   function ecranLier(msg) {
-    $("fConn").innerHTML = '<img src="' + document.querySelector("link[rel=apple-touch-icon]").href + '" alt=""><h3>Lier ton iPhone</h3><p>' + (msg || "Sur le PC : Jordan → avatar → Paramètres → iPhone → <b>Envoyer le lien sur l'iPhone</b>, puis touche la notification. Ou copie le lien affiché sur le PC dans Safari.") + "</p>";
+    $("fConn").innerHTML = '<img src="' + document.querySelector("link[rel=apple-touch-icon]").href + '" alt=""><h3>Lier ton iPhone</h3><p>' + (msg || "Sur le PC, ouvre ton profil, puis Paramètres, iPhone, et clique sur <b>Envoyer sur l'iPhone</b>. Touche la notification qui arrive et c'est fait.") + "</p>";
     $("connexion").classList.add("vu"); $("live").className = "live off";
   }
   async function presence() { try { const r = await sb.rpc("mobile_vu"); if (!r.error && !r.data) { try { localStorage.removeItem("jordanProprio"); } catch (x) {} ecranLier("Cet iPhone n'est plus lié (déconnecté depuis le PC)."); } } catch (x) {} }
